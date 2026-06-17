@@ -175,3 +175,7 @@ ckpts/
 datasets/
 outputs/
 results/
+datas/
+qwen3/
+reformat_datas/
+

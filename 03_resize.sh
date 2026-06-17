@@ -1,0 +1,2 @@
+python utils/resize_embedding.py --teacher-model /workspace/Qwen3-32B-AWQ/Qwen3-32B-AWQ --student-model /workspace/deepseek-ai/DeepSeek-R1-0528-Qwen3-8B/  # 两个 模型 embedding 维度和 词表大小一致。但是len(tokenizer) 不一致，不用也不能resize
+# python utils/resize_embedding.py --teacher-model /workspace/Qwen3-32B --student-model /workspace/deepseek-ai/DeepSeek-R1-0528-Qwen3-8B/

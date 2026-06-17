@@ -57,7 +57,9 @@ def main():
         handlers=[logging.StreamHandler(sys.stdout)],
     )
     log_level = training_args.get_process_log_level()
-    logger.setLevel(log_level)
+    # logger.setLevel(log_level)
+    logger.setLevel(logging.ERROR)
+    
     transformers.utils.logging.set_verbosity(log_level)
     transformers.utils.logging.enable_default_handler()
     transformers.utils.logging.enable_explicit_format()
@@ -89,7 +91,11 @@ def main():
     )
     column_names = list(raw_datasets["train"].features)
 
-    #####################################
+    # print('column_names', column_names, '\n', raw_datasets)
+    # print(raw_datasets['train'][0])
+
+    # return 
+    # #####################################
     # Load tokenizer and process datasets
     #####################################
     data_args.truncation_side = "left"  # Truncate from left to ensure we don't lose labels in final turn
@@ -108,8 +114,10 @@ def main():
         num_proc=data_args.preprocessing_num_workers,
         remove_columns=column_names,
         desc="Formatting comparisons with prompt template",
+        load_from_cache_file=False  # 关键参数
     )
 
+    print(raw_datasets, 'this is row datas')
     ##########################
     # Decontaminate benchmarks
     ##########################
@@ -155,6 +163,8 @@ def main():
     )
 
     model = model_args.model_name_or_path
+    # print('1、==='*10, is_adapter_model(model, model_args.model_revision) is True)
+
     if is_adapter_model(model, model_args.model_revision) is True:
         logger.info(f"Loading SFT adapter for {model_args.model_name_or_path=}")
         peft_config = PeftConfig.from_pretrained(model_args.model_name_or_path, revision=model_args.model_revision)
@@ -178,12 +188,20 @@ def main():
         )
         model_kwargs = None
 
+
     if model_args.ref_model_name_or_path is None:
         ref_model = model
     else:
         ref_model = model_args.ref_model_name_or_path
     ref_model_kwargs = model_kwargs
-
+    print(model)            # 模型路径
+    print(ref_model)        # 模型路径
+    print(model_kwargs)     # {'revision': 'main', 'trust_remote_code': False, 'attn_implementation': 'flash_attention_2', 'torch_dtype': None, 'use_cache': False, 'device_map': None, 'quantization_config': None}
+    print(ref_model_kwargs) # {'revision': 'main', 'trust_remote_code': False, 'attn_implementation': 'flash_attention_2', 'torch_dtype': None, 'use_cache': False, 'device_map': None, 'quantization_config': None}
+    # print(raw_datasets)     # DatasetDict 包含 train test两个数据集，每个数据集中包含 prompt, chosen ,rejected 三个字段
+    # print(raw_datasets['train'][0]) # 拼接好模版的文本 {'prompt': '<|im_start|>system\n<|im_end|>\n<|im_start|>user\nWhat is the relationship between sleep apnea and cardiovascular disease? How does sleep apnea affect your heart health, and what are some common symptoms of this condition? What are some treatment options available for sleep apnea?<|im_end|>\n', 'chosen': "<|im_start|>assistant\nSleep apnea and cardiovascular disease (CVD) have a significant relationship, and the impact of sleep apnea on heart health is a critical area of concern. Here’s a detailed look at how sleep apnea affects heart health, its symptoms, and the available treatment options:\n\n### How Sleep Apnea Affects Heart Health\n\n1. **Hypoxia and Reoxygenation**: During sleep apnea, repeated episodes of breathing cessation (apneas) lead to intermittent hypoxia (low oxygen levels) and reoxygenation. This can cause oxidative stress and inflammation, which are known risk factors for CVD.\n\n2. **Increased Blood Pressure**: The sudden drops in oxygen levels during apneas can trigger the release of stress hormones, such as adrenaline, which can increase blood pressure. Chronic high blood pressure (hypertension) is a major risk factor for heart disease.\n\n3. **Cardiac Arrhythmias**: Sleep apnea can disrupt the heart's normal rhythm, leading to arrhythmias, including atrial fibrillation. These irregular heartbeats can increase the risk of stroke and other cardiovascular complications.\n\n4. **Atherosclerosis**: The chronic inflammation and oxidative stress associated with sleep apnea can contribute to the development of atherosclerosis, the buildup of plaque in the arteries, which can lead to heart attacks and strokes.\n\n5. **Heart Failure**: The repeated episodes of hypoxia and increased workload on the heart can lead to structural changes in the heart, such as left ventricular hypertrophy, which can eventually result in heart failure.\n\n### Common Symptoms of Sleep Apnea\n\n1. **Loud Snoring**: One of the most common and recognizable symptoms.\n2. **Pauses in Breathing**: Family members or bed partners may notice periods where breathing stops.\n3. **Gasping or Choking**: Awaking with a sensation of gasping or choking.\n4. **Daytime Sleepiness**: Excessive daytime sleepiness, even after a full night's sleep.\n5. **Morning Headaches**: Headaches upon waking.\n6. **Difficulty Concentrating**: Problems with attention and memory.\n7. **Irritability**: Mood changes and irritability.\n8. **Night Sweats**: Experiencing sweating during the night.\n\n### Treatment Options for Sleep Apnea\n\n1. **Continuous Positive Airway Pressure (CPAP)**: A machine that delivers a steady stream of air through a mask to keep the airway open during sleep. This is the most common and effective treatment for moderate to severe sleep apnea.\n\n2. **Oral Appliances**: Devices worn in the mouth to help keep the airway open by repositioning the jaw or tongue. These are often used for mild to moderate sleep apnea.\n\n3. **Lifestyle Changes**: Weight loss, avoiding alcohol and sedatives before bedtime, and sleeping on your side can help reduce the severity of sleep apnea.\n\n4. **Positional Therapy**: Using devices or techniques to encourage sleeping in positions that reduce the likelihood of airway obstruction.\n\n5. **Surgery**: In some cases, surgical options may be considered to remove or reposition tissues that are causing the airway to collapse. This can include procedures like uvulopalatopharyngoplasty (UPPP), maxillomandibular advancement, and tracheostomy.\n\n6. **CPAP Alternatives**: For those who cannot tolerate CPAP, alternative positive airway pressure devices like BiPAP (bilevel positive airway pressure) or APAP (automated positive airway pressure) may be used.\n\n### Conclusion\n\nSleep apnea is a serious condition that can significantly impact heart health. Recognizing the symptoms and seeking appropriate treatment is crucial to reducing the risk of cardiovascular disease and improving overall quality of life. If you suspect you have sleep apnea, consult a healthcare provider for a proper diagnosis and treatment plan.<|im_end|>\n", 'rejected': "<|im_start|>assistant\nSleep apnea is a common sleep disorder that affects a person's ability to breathe normally during sleep. It has been closely linked to cardiovascular disease (CVD) and can significantly impact heart health. Here's a detailed look at the relationship between sleep apnea and cardiovascular disease, along with common symptoms and treatment options:\n\n### Relationship Between Sleep Apnea and Cardiovascular Disease\n\n1. **Increased Cardiovascular Risk**: Sleep apnea is associated with an increased risk of developing cardiovascular conditions such as hypertension, coronary artery disease, and stroke. The intermittent hypoxia (repeated periods of reduced oxygen supply) and hypercapnia (high levels of carbon dioxide) that occur during sleep apnea episodes can lead to chronic inflammation, endothelial dysfunction, and systemic oxidative stress, all of which contribute to cardiovascular damage.\n\n2. **Hypertension**: One of the most well-established links between sleep apnea and cardiovascular disease is hypertension. The repeated episodes of apnea and hypopnea (partial breath cessation) lead to intermittent hypoxia, which can cause the release of stress hormones like epinephrine and norepinephrine, leading to increased blood pressure.\n\n3. **Coronary Artery Disease**: The chronic hypoxia and the associated inflammatory response can contribute to atherosclerosis, which is the buildup of plaque in the arteries, increasing the risk of coronary artery disease.\n\n4. **Heart Failure**: Sleep apnea can lead to left ventricular hypertrophy (enlargement of the heart muscle) and contribute to the development of heart failure.\n\n### Common Symptoms of Sleep Apnea\n\n1. **Excessive Daytime Sleepiness**: This is one of the most common symptoms. Even after a full night's sleep, individuals with sleep apnea may feel tired and have difficulty staying awake during the day.\n\n2. **Snoring**: While not everyone who snores has sleep apnea, it is a common symptom. Snoring is often more pronounced in sleep apnea, and it can be accompanied by pauses in breathing.\n\n3. **Choking or Gasping During Sleep**: These are signs that breathing has stopped and has been restarted, often due to the body's natural reflexes.\n\n4. **Waking Up with a Dry Mouth or Sore Throat**: This can be a consequence of mouth breathing during the night.\n\n5. **Headaches, especially in the morning**: Often caused by the repeated cycles of low oxygen and increased carbon dioxide levels.\n\n6. **Difficulty Concentrating**: This can affect job performance and daily activities.\n\n7. **Mood Changes**: Including irritability, depression, and anxiety.\n\n### Treatment Options for Sleep Apnea\n\n1. **Continuous Positive Airway Pressure (CPAP)**: This is the most common and effective treatment for sleep apnea. It involves wearing a mask during sleep that delivers a steady stream of air to help keep the airway open.\n\n2. **Oral Appliance Therapy**: A custom-made mouthpiece can help maintain an open, unobstructed airway during sleep. These devices are worn only during sleep.\n\n3. **Positional Therapy**: For individuals whose sleep apnea is worsened by sleeping on their back, using a special pillow or device that encourages sleeping on the side can be effective.\n\n4. **Surgery**: In some cases, surgical procedures can be used to remove excess tissue from the airway or to correct structural issues that are contributing to the sleep apnea. This is often considered as a last resort.\n\n5. **Lifestyle Changes**: Losing weight, quitting smoking, and avoiding alcohol and sedatives can help reduce the severity of sleep apnea. Regular exercise can also be beneficial.\n\n6. **Behavioral Therapy**: This can include relaxation techniques, stress management, and breathing exercises to improve sleep quality.\n\nRegularly consulting with a healthcare provider is crucial to managing sleep apnea effectively and to address any potential cardiovascular complications.<|im_end|>\n"}
+    # print('=============================')
+    # return 
     #########################
     # Instantiate DPO trainer
     #########################

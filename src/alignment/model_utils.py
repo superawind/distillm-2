@@ -78,7 +78,7 @@ def get_tokenizer(
                 else model_args.tokenizer_name_or_path
             ),
             revision=model_args.model_revision,
-            trust_remote_code=model_args.trust_remote_code,
+            trust_remote_code=True,
         )
     if tokenizer.pad_token_id is None:
         tokenizer.pad_token_id = tokenizer.eos_token_id

@@ -1,0 +1,61 @@
+# Model arguments
+model_name_or_path: /workspace/deepseek-ai/DeepSeek-R1-0528-Qwen3-8B/
+ref_model_name_or_path: /workspace/deepseek-ai/DeepSeek-R1-0528-Qwen3-8B/
+torch_dtype: null
+attn_implementation: flash_attention_2
+
+# LoRA arguments
+use_peft: true
+lora_r: 16
+lora_alpha: 128
+lora_dropout: 0.05
+lora_target_modules:
+- q_proj
+- k_proj
+- v_proj
+- o_proj
+- gate_proj
+- up_proj
+- down_proj
+
+# Data training arguments
+dataset_mixer:
+  # /code/zhaoxudong03/Train/distillm-2/datas: 1.0
+  /code/yehangcheng/rlhf/distillm-2/data_res/am-team-0528-54k-if-1k: 1.0
+
+  
+  # /code/yehangcheng/rlhf/distillm-2/data_res/output_42.json: 1.0
+  
+dataset_splits:
+- train
+- test
+preprocessing_num_workers: 12
+
+# DistiLLMTrainer arugments
+bf16: true
+do_eval: true
+eval_steps: 10000000
+gradient_accumulation_steps: 8
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: False
+hub_model_id: qwen3
+learning_rate: 5.0e-5
+log_level: info
+logging_steps: 100
+lr_scheduler_type: cosine
+max_length: 10240
+max_prompt_length: 2048
+num_train_epochs: 3
+optim: adamw_torch
+output_dir: /workspace/data/data2136/zxd/distillm2
+run_name: qwen3-8b-distillm2
+per_device_train_batch_size: 3
+per_device_eval_batch_size: 4
+push_to_hub: false
+save_strategy: "epoch"
+# save_steps: 1000
+# save_total_limit: 20
+seed: 42
+warmup_ratio: 0.1
+loss_type: distillm_v2

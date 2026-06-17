@@ -1,0 +1,1 @@
+python utils/merging.py --base-model-name /workspace/Qwen3-8B --lora-model-name /workspace/data/data2136/zxd/distillm2/Qwen3-32B-Distillm2-chat-8B/checkpoint-2565 --save-path .

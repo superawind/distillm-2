@@ -1,0 +1,1 @@
+python generate/generate_vllm.py --model $MODEL_DIR --output_dir $OUTPUT_DIR --seed $SEED --tp_size 1 --output_file am-thinking.json

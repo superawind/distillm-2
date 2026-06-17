@@ -1,0 +1,75 @@
+# Model arguments
+# model_name_or_path: /workspace/deepseek-ai/DeepSeek-R1-0528-Qwen3-8B/
+# ref_model_name_or_path: /workspace/deepseek-ai/DeepSeek-R1-0528-Qwen3-8B/
+# model_name_or_path: /workspace/Qwen2.5-7B-Instruct
+# ref_model_name_or_path: /workspace/Qwen2.5-1.5B-Instruct
+model_name_or_path: /opt/users/models/Qwen3-8B-Base
+ref_model_name_or_path: /opt/users/models/Qwen3-32B
+# ref_model_name_or_path: /workspace/Qwen3-32B-AWQ/Qwen3-32B-AWQ
+
+torch_dtype: null
+attn_implementation: flash_attention_2
+
+# LoRA arguments
+use_peft: true
+lora_r: 16
+lora_alpha: 128
+lora_dropout: 0.05
+lora_target_modules:
+- q_proj
+- k_proj
+- v_proj
+- o_proj
+- gate_proj
+- up_proj
+- down_proj
+
+# Data training arguments
+dataset_mixer:
+  # /code/zhaoxudong03/Train/distillm-2/datas: 1.0
+  # /code/zhaoxudong03/Train/distillm-2/qwen3: 1
+  # /workspace/zxd/qwen3_distill/qwen3/qwen3: 1
+  # /mnt/code/zhaoxudong03/Train/distillm-2/qwen3: 1
+  /opt/users/zxd/datas/qwen3: 1.0
+  
+  # /code/yehangcheng/rlhf/distillm-2-/data_res/am-team-0528-54k-if-4w: 1.0
+  # /code/yehangcheng/rlhf/distillm-2/data_res/am-team-0528-54k-if-1k: 1.0
+  # /workspace/zxd/test/测试数据: 1.0
+  # /code/zhaoxudong03/Train/distillm-2/reformat_datas/DS_R1_Distill_Qwen3_8B: 1.0
+  # /code/zhaoxudong03/Train/distillm-2/reformat_datas/DS_R1_Distill_Qwen3_8B: 1.0
+
+dataset_splits:
+- train
+- test
+preprocessing_num_workers: 12
+
+# DistiLLMTrainer arugments
+bf16: true
+do_eval: true
+eval_steps: 10000000
+gradient_accumulation_steps: 8
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: False
+hub_model_id: qwen3
+learning_rate: 5.0e-5
+log_level: info
+logging_steps: 100
+lr_scheduler_type: cosine
+max_length: 8192
+max_prompt_length: 512
+num_train_epochs: 3
+optim: adamw_torch
+output_dir: /mnt/data2136/zxd/58_sft/distillm2/Qwen3-32B-Distillm2-base-8B
+# output_dir: /workspace/data/data2136/zxd/distillm2/Qwen3-32B-Distillm2-chat-8B
+run_name: qwen3-8b-base-distillm2-v1
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 4
+# enable_liger_kernel: true
+push_to_hub: false
+save_strategy: "epoch"
+# save_steps: 1000
+# save_total_limit: 20
+seed: 42
+warmup_ratio: 0.1
+loss_type: distillm_v2

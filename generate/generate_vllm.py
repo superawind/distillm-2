@@ -20,18 +20,23 @@ parser.add_argument('--model', type=str, default='Qwen/Qwen2.5-0.5B-Instruct',
                     help='Path to the SLM model')
 parser.add_argument('--teacher-model', type=str, default=None, 
                     help='Path to the LLM model.')
-parser.add_argument('--temperature', type=float, default=0.8,
+parser.add_argument('--temperature', type=float, default=0.6,
                     help='Temperature for sampling')
 parser.add_argument('--top_p', type=float, default=0.95,
                     help='Top-p probability for sampling')
 parser.add_argument('--eps', type=float, default=0.04,
                     help='epsilon for typical acceptance sampler')
-parser.add_argument('--max_tokens', type=int, default=1024,
+parser.add_argument('--max_tokens', type=int, default=8192,
                     help='Maximum number of tokens to generate')
+parser.add_argument('--tp_size', type=int, default=1,
+                    help='tp nums')
 parser.add_argument('--seed', type=int, default=42,
                     help='Random seed')
-parser.add_argument('--output_dir', type=str, default="datasets/phi3_ultrafeedback",
+parser.add_argument('--output_dir', type=str, default="datasets",
                     help='output_dir')
+parser.add_argument('--output_file', type=str, default="save_output.json",
+                    help='output file name ')
+                    
 parser.add_argument('--split', type=str, default='train_prefs')
 parser.add_argument('--frac_idx', type=int, default=0)
 parser.add_argument('--frac_size', type=int, default=0)
@@ -48,7 +53,7 @@ if 'gemma-2' in args.model:
 if args.lora_path is not None:
     llm = LLM(model=args.model, enable_lora=True)
 else:
-    llm = LLM(model=args.model, dtype="bfloat16", tensor_parallel_size=2,)
+    llm = LLM(model=args.model, dtype="bfloat16", tensor_parallel_size=args.tp_size,)
 tokenizer = llm.get_tokenizer()
 
 
@@ -66,7 +71,11 @@ elif args.data_dir == "ultrachat":
     ]
 else:
     train_dataset= load_dataset(data_dir, split=args.split)
-    prompts = sorted(list(set(train_dataset['prompt'])))
+    prompts = set()
+    for elem in train_dataset:
+        prompts.add(elem['instruction'] + elem['input'])
+    prompts = list(prompts)
+    # prompts = sorted(list(set(train_dataset['prompt'])))
 
 if args.frac_size > 0:
     assert args.frac_size > args.frac_idx
@@ -104,6 +113,8 @@ if args.frac_size > 0:
     output_file = f'output_{args.seed}_{args.frac_idx}_{args.frac_size}.json'
 else:
     output_file = f'output_{args.seed}.json'
+
+output_file = args.output_file
 if not os.path.exists(args.output_dir):
     os.makedirs(args.output_dir)
 

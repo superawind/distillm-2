@@ -56,6 +56,8 @@ from trl.trainer.utils import (
     trl_sanitze_kwargs_for_tagging,
 )
 
+from liger_kernel.transformers import apply_liger_kernel_to_qwen3 as apply_liger_kernel
+
 if is_peft_available():
     from peft import PeftModel, get_peft_model, prepare_model_for_kbit_training
 
@@ -221,20 +223,38 @@ class DistiLLMTrainer(Trainer):
                     )
 
             ref_model_init_kwargs["torch_dtype"] = torch_dtype
-
+        ########################
+        apply_liger_kernel() # 开启liger_kernel
+        
+        # print('begin ========================================================')
         if isinstance(model, str):
             warnings.warn(
                 "You passed a model_id to the DPOTrainer. This will automatically create an "
                 "`AutoModelForCausalLM` or a `PeftModel` (if you passed a `peft_config`) for you."
             )
+            print('----------------------------', model)
             model = AutoModelForCausalLM.from_pretrained(model, **model_init_kwargs)
+            # model = AutoModelForCausalLM.from_pretrained(model)
 
         if isinstance(ref_model, str):
             warnings.warn(
                 "You passed a ref model_id to the DPOTrainer. This will automatically create an "
                 "`AutoModelForCausalLM`"
             )
-            ref_model = AutoModelForCausalLM.from_pretrained(ref_model, **ref_model_init_kwargs)
+            # ref_model = AutoModelForCausalLM.from_pretrained(ref_model, **ref_model_init_kwargs)
+            # print('**'*8)
+            # print(type(ref_model_init_kwargs), ref_model_init_kwargs)
+            # print('**'*8)
+            
+            # return 
+            del ref_model_init_kwargs['quantization_config']
+            ref_model_init_kwargs['trust_remote_code'] = True
+            ref_model_init_kwargs['device_map'] = 'cuda:5'
+            
+            # print('**'*8)
+            # print(type(ref_model_init_kwargs), ref_model_init_kwargs)
+            # print('**'*8)
+            ref_model = AutoModelForCausalLM.from_pretrained(ref_model)
 
         # Initialize this variable to False. This helps tracking the case when `peft_module_casting_to_bf16`
         # has been called in order to properly call autocast if needed.
@@ -505,7 +525,7 @@ class DistiLLMTrainer(Trainer):
         self.loss_type = args.loss_type
         self.base_alpha_1, self.base_alpha_2 = 0.1, 0.1
         self.update_alpha = False
-        self.gradual_beta = False
+        self.gradual_beta = True
         self.logp_logq, self.logq_logp = None, None
 
         self._stored_metrics = defaultdict(lambda: defaultdict(list))
@@ -616,7 +636,8 @@ class DistiLLMTrainer(Trainer):
 
         Subclass of transformers.src.transformers.trainer.get_train_dataloader to precompute `ref_log_probs`.
         """
-
+        # print('**************************************************')
+        # print(self.precompute_ref_log_probs, self._precomputed_train_ref_log_probs, '\n\n', '**************************************************') # False, False,
         if self.precompute_ref_log_probs and not self._precomputed_train_ref_log_probs:
             dataloader_params = {
                 "batch_size": self.args.per_device_train_batch_size,
@@ -966,8 +987,9 @@ class DistiLLMTrainer(Trainer):
 
         return reference_chosen_logps, reference_rejected_logps
 
-    @staticmethod
+    # @staticmethod
     def concatenated_inputs(
+        self,
         batch: Dict[str, Union[List, torch.LongTensor]],
         is_encoder_decoder: bool = False,
         is_vision_model: bool = False,
@@ -994,6 +1016,29 @@ class DistiLLMTrainer(Trainer):
         else:
             max_length = max(batch["chosen_input_ids"].shape[1], batch["rejected_input_ids"].shape[1])
 
+        ###################################
+        # batch 就是 compute_loss 函数中传入的 input: 包含如下字段： dict_keys(['prompt', 'chosen', 'rejected', 'chosen_input_ids', 'chosen_attention_mask', 'chosen_labels', 'rejected_input_ids', 'rejected_attention_mask', 'rejected_labels', 'prompt_input_ids', 'prompt_attention_mask'])
+        # 其中 'prompt', 'chosen', 'rejected' 是列表类型， 其他都是 tensor 类型
+        # print(batch.keys())
+        # for k in batch:
+        #     print(k, type(batch[k]))
+        # print('#'*15)
+        # return 
+        # print('prompt:::', batch['prompt'])
+        # print('\n')
+        # print('chose:::', batch['chosen'])  # chosen 文本
+        # print('\n')
+        # print('chosen_input_ids:::', self.tokenizer.decode(batch['chosen_input_ids'][0])) # token ids 是 prompt + chosen 拼接模版
+        # print('chosen_labels:::', self.tokenizer.decode(torch.tensor([elem for elem in batch['chosen_labels'][0] if elem != -100])))  #  只包含 chosen 拼接模版 内容的token id 
+        # print('reject', batch['rejected'])  # 文本
+        # print('\n')
+        # print('rejected_input_ids:::', self.tokenizer.decode(batch['rejected_input_ids'][0])) # token ids 是 prompt + rejected 拼接模版
+        # print('\n')
+        # print('rejected_labels:::', self.tokenizer.decode(torch.tensor([elem for elem in batch['rejected_labels'][0] if elem != -100])))  #  只包含 rejected 拼接模版 内容的token id 
+        # print('reject', batch['rejected'])  # 文本
+
+
+        # pad chosen_input_ids chosen_labels chosen_attention_mask
         for k in batch:
             if k.startswith("chosen") and isinstance(batch[k], torch.Tensor):
                 if "labels" in k or is_encoder_decoder:
@@ -1004,6 +1049,10 @@ class DistiLLMTrainer(Trainer):
                     pad_value = 0
                 concatenated_key = k.replace("chosen", "concatenated")
                 concatenated_batch[concatenated_key] = pad_to_length(batch[k], max_length, pad_value=pad_value)
+        
+        # print('before:::', concatenated_batch['concatenated_input_ids'].shape)  # [batch_size, max_len] 只包含 chosen 的内容
+
+        # 处理 rejected_input_ids, rejected_labels, rejected_attention_mask
         for k in batch:
             if k.startswith("rejected") and isinstance(batch[k], torch.Tensor):
                 if "labels" in k or is_encoder_decoder:
@@ -1015,12 +1064,14 @@ class DistiLLMTrainer(Trainer):
                 concatenated_key = k.replace("rejected", "concatenated")
                 concatenated_batch[concatenated_key] = torch.cat(
                     (
-                        concatenated_batch[concatenated_key],
+                        concatenated_batch[concatenated_key],  # 对应 chosen 的内容 
                         pad_to_length(batch[k], max_length, pad_value=pad_value),
                     ),
                     dim=0,
                 ).to(device=device)
 
+        # print('after:::', concatenated_batch['concatenated_input_ids'].shape)  # [batch_size*2, max_len] 包含 chosen， rejected 的内容
+        # print('is_encoder_decoder:::', is_encoder_decoder, is_vision_model) 判断是否是encoder_decoder 架构模型，是否是 视觉模型，都是 False
         if is_encoder_decoder:
             concatenated_batch["concatenated_input_ids"] = batch["prompt_input_ids"].repeat(2, 1).to(device=device)
             concatenated_batch["concatenated_attention_mask"] = (
@@ -1125,6 +1176,7 @@ class DistiLLMTrainer(Trainer):
         if logits.shape[:-1] != labels.shape:
             raise ValueError("Logits (batch and sequence length dim) and labels must have the same shape.")
 
+        # print('before logits.shape:::', labels.shape, logits.shape, tea_logits.shape)  # [per_device_train_batch_szie*2, max_len]  [per_device_train_batch_szie*2, max_len, vocab_szie] [per_device_train_batch_szie*2, max_len, vocab_szie]
         if not is_encoder_decoder:
             labels = labels[:, 1:].clone()
             logits = logits[:, :-1, :]
@@ -1136,14 +1188,21 @@ class DistiLLMTrainer(Trainer):
 
         # model
         vocab_logps = logits.log_softmax(-1)
+        # print('after logits.shape:::', labels.shape, logits.shape, tea_logits.shape, vocab_logps.shape) # # [per_device_train_batch_szie*2, max_len-1] [per_device_train_batch_szie*2, max_len-1, vocab_szie] [per_device_train_batch_szie*2, max_len-1, vocab_szie] [per_device_train_batch_szie*2, max_len-1, vocab_szie]
+        # 拿到 labels 对应的 概率 
         per_token_logps = torch.gather(vocab_logps, dim=2, index=labels.unsqueeze(2)).squeeze(2)
 
+        # print(per_token_logps.shape)
+
+        # return 
         # teacher model
         tea_vocab_logps = tea_logits.log_softmax(-1)
         tea_per_token_logps = torch.gather(tea_vocab_logps, dim=2, index=labels.unsqueeze(2)).squeeze(2)
         
+        # print('logp_logq:::', logp_logq)  # None
         if "distillm" in loss_type:
             try:
+                # logp_logq == None
                 assert loss_type == "distillm_v2" and logp_logq is not None
                 anchor = (1-base_alpha_1) * logp_logq
                 logps_logqs = ((tea_per_token_logps * loss_mask).sum(-1) / loss_mask.sum(-1)).exp() - \
@@ -1152,6 +1211,7 @@ class DistiLLMTrainer(Trainer):
             except:
                 alpha_1 = base_alpha_1
                 
+            # print('alpha_1:::', alpha_1)
             try:
                 if isinstance(alpha_1, torch.Tensor):
                     log_alpha_1, log_one_minus_alpha_1 = torch.log(alpha_1), torch.log(1-alpha_1)
@@ -1177,6 +1237,7 @@ class DistiLLMTrainer(Trainer):
                 tea_pos_kl = (tea_vocab_logps.exp() * (tea_vocab_logps - mix_vocab_logps)).sum(-1)
             del mix_vocab_logps
             
+            # print('loss_type:::', loss_type, 'logq_logp:::', logq_logp)
             try:
                 assert loss_type == "distillm_v2" and logq_logp is not None
                 anchor = (1-base_alpha_2) * logq_logp
@@ -1185,7 +1246,8 @@ class DistiLLMTrainer(Trainer):
                 alpha_2 = torch.clip(1 - anchor / (logqs_logps+1e-5), min=1e-2, max=base_alpha_2).unsqueeze(-1).unsqueeze(-1)
             except:
                 alpha_2 = base_alpha_2
-                    
+
+            # print('alpha_2:::', type(alpha_2), alpha_2)     
             try:
                 if isinstance(alpha_2, torch.Tensor):
                     log_alpha_2, log_one_minus_alpha_2 = torch.log(alpha_2), torch.log(1-alpha_2)
@@ -1248,6 +1310,7 @@ class DistiLLMTrainer(Trainer):
 
         We do this to avoid doing two forward passes, because it's faster for FSDP.
         """
+        # 包含 三个元素 concatenated_input_ids, concatenated_labels, concatenated_attention_mask ，每一项都是由 chosen rejected torch.cat而来，形状为 [batch_szie*2, 对应max_len]
         concatenated_batch = self.concatenated_inputs(
             batch,
             is_encoder_decoder=self.is_encoder_decoder,
@@ -1260,13 +1323,16 @@ class DistiLLMTrainer(Trainer):
 
         model_kwargs = {}
 
+        # 是否是 encoder_deocder 架构模型 
         if self.is_encoder_decoder:
             model_kwargs["labels"] = concatenated_batch["concatenated_labels"]
             model_kwargs["decoder_input_ids"] = concatenated_batch.pop("concatenated_decoder_input_ids", None)
 
+        # 是否是视觉模型
         if self.is_vision_model:
             model_kwargs["pixel_values"] = concatenated_batch["pixel_values"]
         
+        # 包含 model 对 prompt + chosen 和 prompt + rejected 的 logits
         all_logits = model(
             concatenated_batch["concatenated_input_ids"],
             attention_mask=concatenated_batch["concatenated_attention_mask"],
@@ -1280,6 +1346,7 @@ class DistiLLMTrainer(Trainer):
             all_logits = all_logits[:, -seq_len:]
 
         with torch.no_grad():
+            # 包含 ref_model 对 prompt + chosen 和 prompt + rejected 的 logits
             tea_all_logits = ref_model(
                 concatenated_batch["concatenated_input_ids"],
                 attention_mask=concatenated_batch["concatenated_attention_mask"],
@@ -1292,6 +1359,9 @@ class DistiLLMTrainer(Trainer):
                 seq_len = concatenated_batch["concatenated_labels"].shape[1]
                 tea_all_logits = tea_all_logits[:, -seq_len:]
 
+        # tea_pos_kl --> forward kl
+        # ref_pos_kl --> reverse kl
+        # print('all_logits:::', all_logits.shape, tea_all_logits.shape) # [batch_size_per_device*2, max_len, vocab_size]
         all_logps, tea_all_logps, tea_pos_kl, ref_pos_kl = self.get_batch_logps(
             all_logits, tea_all_logits,
             concatenated_batch["concatenated_labels"],
@@ -1303,6 +1373,7 @@ class DistiLLMTrainer(Trainer):
         )
         del tea_all_logits
 
+        # return 
         chosen_logps, tea_chosen_logps = all_logps[:len_chosen], tea_all_logps[:len_chosen]
         rejected_logps, tea_rejected_logps = all_logps[len_chosen:], tea_all_logps[len_chosen:]
 
@@ -1351,6 +1422,7 @@ class DistiLLMTrainer(Trainer):
         model: Union[PreTrainedModel, nn.Module],
         inputs: Dict[str, Union[torch.Tensor, Any]],
         return_outputs=False,
+        num_items_in_batch: Optional[torch.Tensor] = None,
     ) -> Union[torch.Tensor, Tuple[torch.Tensor, Dict[str, torch.Tensor]]]:
         if not self.use_dpo_data_collator:
             warnings.warn(
@@ -1372,7 +1444,7 @@ class DistiLLMTrainer(Trainer):
             return (loss, metrics)
         return loss
 
-    def get_batch_samples(self, model, batch: Dict[str, torch.LongTensor]) -> Tuple[str, str]:
+    def get_batch_samples_(self, model, batch: Dict[str, torch.LongTensor]) -> Tuple[str, str]:
         """Generate samples from the model and reference model for the given batch of inputs."""
 
         # If one uses `generate_during_eval` with peft + bf16, we need to explicitly call generate with
@@ -1488,7 +1560,7 @@ class DistiLLMTrainer(Trainer):
             random_batch = self.data_collator(random_batch_dataset)
             random_batch = self._prepare_inputs(random_batch)
 
-            policy_output_decoded, ref_output_decoded = self.get_batch_samples(self.model, random_batch)
+            policy_output_decoded, ref_output_decoded = self.get_batch_samples_(self.model, random_batch)
 
             self.log(
                 {
@@ -1512,7 +1584,7 @@ class DistiLLMTrainer(Trainer):
 
         return initial_output
 
-    def log(self, logs: Dict[str, float]) -> None:
+    def log(self, logs: Dict[str, float], start_time: Optional[float] = None) -> None:
         """
         Log `logs` on the various objects watching training, including stored metrics.
 

@@ -101,6 +101,9 @@ def apply_chat_template(
                 f"Could not format example as dialogue for `{task}` task! Require either the "
                 f"`[chosen, rejected]` or `[prompt, chosen, rejected]` keys but found {list(example.keys())}"
             )
+            print('============================================================')
+            print('============================================================')
+            print('============================================================')
     else:
         raise ValueError(
             f"Task {task} not supported, please ensure that the provided task is one of ['sft', 'generation', 'rm', 'dpo', 'orpo']"
